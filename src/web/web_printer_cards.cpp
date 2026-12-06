@@ -420,10 +420,14 @@ enum StockKind { STOCK_CHECKED, STOCK_UNCHECKED };
 
 // A size the picked model cannot take starts hidden; the script shows the
 // fitting ones whenever the model changes.
-static void stockCard(String& h, const LabelMediaSize& s, const LabelPrinterConfig& c, StockKind kind) {
+static void stockCard(String& h, const LabelMediaSize& s, const LabelPrinterConfig& c, StockKind kind,
+                      bool brother = false) {
   const bool on = s.width_mm == c.media_width_mm && s.length_mm == c.media_length_mm;
   h += F("<button type='button' class='pc");
   if (on) h += F(" on");
+  // A Brother's short list follows the size in effect: the page reloads
+  // after a pick of one (class bq) to offer the next.
+  if (brother) h += F(" bq");
   h += F("' data-v='");
   h += String(s.width_mm); h += 'x'; h += String(s.length_mm);
   h += F("' data-fit='");
@@ -476,6 +480,11 @@ void webPrinterStockCards(String& h, const LabelPrinterConfig& c) {
   if (own.width_mm && !labelMediaSuggested(own.width_mm, own.length_mm)) stockCard(h, own, c, STOCK_UNCHECKED);
   for (int i = 0; i < LABEL_MEDIA_SUGGESTED_COUNT; i++)
     stockCard(h, LABEL_MEDIA_SUGGESTED[i], c, STOCK_UNCHECKED);
+  LabelMediaSize bq[LABEL_PRINTER_SIZES_MAX];
+  const int n = webPrinterBrotherOffer(c, false, bq, LABEL_PRINTER_SIZES_MAX);
+  for (int i = 0; i < n; i++)
+    if (bq[i].width_mm != own.width_mm || bq[i].length_mm != own.length_mm)
+      stockCard(h, bq[i], c, STOCK_UNCHECKED, true);
   otherCard(h);
 }
 

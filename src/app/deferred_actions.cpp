@@ -88,6 +88,7 @@ bool print_fair_card_pending     = false;
 bool show_printer_offset_pending = false;
 bool printer_forget_pending      = false;
 bool printer_toggle_ask_pending  = false;
+bool printer_toggle_diecut_pending = false;
 bool show_print_sheet_pending    = false;
 bool print_sheet_refresh_pending = false;
 bool print_sheet_close_pending   = false;

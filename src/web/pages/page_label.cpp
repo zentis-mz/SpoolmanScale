@@ -40,6 +40,7 @@
 #include "ui/printer_screen.h"
 #include "web/web_access.h"
 #include "web/web_printer_select.h"
+#include "web/web_printer_net.h"
 #include "web/web_shell.h"
 // Last on purpose: T() is a macro and ArduinoJson uses T as a template
 // parameter, so lang.h has to come after anything that pulls it in.
@@ -253,8 +254,10 @@ static String stateJson(LabelKind kind) {
   j += F("\",\"configured\":");
   j += labelPrinterConfigured(c) ? F("true") : F("false");
   j += F(",\"canPrint\":");
-  const bool can = labelPrinterConfigured(c) && bleEnabled() && bleStackAvailable() &&
-                   !bleStackStuck();
+  // A Brother needs WLAN, not Bluetooth.
+  const bool can = labelPrinterIsNetwork(c.model)
+      ? labelPrinterReady(c) == LP_OK
+      : labelPrinterConfigured(c) && bleEnabled() && bleStackAvailable() && !bleStackStuck();
   j += can ? F("true") : F("false");
   j += F(",\"lastPrint\":");
   const int last = printerLastLabelResult();
@@ -858,9 +861,7 @@ static void routes(WebServer &srv) {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_LABEL))) return;
     SpoolLabelData s{};
     if (!labelSpoolLast(&s)) { srv.send(409, "text/plain", T(STR_PRN_ERR_NO_SPOOL)); return; }
-    if (!labelPrinterConfigured(labelPrinterLoadConfig())) { srv.send(409, "text/plain", T(STR_PRN_ERR_NO_PRINTER)); return; }
-    if (!bleEnabled()) { srv.send(409, "text/plain", T(STR_PRN_ERR_BLE_OFF)); return; }
-    if (bleStackStuck()) { srv.send(409, "text/plain", T(STR_PRN_ERR_STUCK)); return; }
+    if (!webPrinterReadyOrRefuse(srv)) return;
     const LabelKind kind = kindOf(srv);
     if (kind == LABEL_KIND_FILAMENT) print_last_filament_label_pending = true;
     else print_last_label_pending = true;

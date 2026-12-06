@@ -26,6 +26,7 @@
 #include "ui/printer_screen.h"
 #include "web/web_access.h"
 #include "web/web_printer_cards.h"
+#include "web/web_printer_net.h"
 #include "web/web_printer_select.h"
 #include "web/web_shell.h"
 // Last on purpose: T() is a macro and ArduinoJson uses T as a template
@@ -84,8 +85,10 @@ static void mediaJson(String& j, const LabelPrinterConfig& c) {
   j += F(",\"checked\":");
   j += labelMediaChecked(c.media_width_mm, c.media_length_mm) ? F("true") : F("false");
   char range[160];
-  snprintf(range, sizeof(range), T(STR_W_P_MEDIA_RANGE), (unsigned)prof.min_width_mm,
-           (unsigned)prof.max_width_mm, (unsigned)prof.min_length_mm, (unsigned)prof.max_length_mm);
+  // A Brother takes the widths its tape comes in, not a range.
+  if (labelPrinterIsNetwork(c.model)) webPrinterNetRange(range, sizeof(range), c.model);
+  else snprintf(range, sizeof(range), T(STR_W_P_MEDIA_RANGE), (unsigned)prof.min_width_mm,
+                (unsigned)prof.max_width_mm, (unsigned)prof.min_length_mm, (unsigned)prof.max_length_mm);
   j += F(",\"range\":\"");
   j += jsonText(range);
   j += F("\",\"lim\":[");
@@ -143,6 +146,7 @@ static String stateJson() {
   j += F(",\"h\":");
   j += String((unsigned)c.media_length_mm);
   mediaJson(j, c);
+  webPrinterNetJson(j, c);
   // Where the label runs in the print row, for the strip on the page.
   int16_t lo, hi;
   labelPrinterOffsetRange(c, &lo, &hi);
@@ -248,7 +252,10 @@ static void bluetoothBar(String& h) {
 // under it the panel the scan fills.
 static void deviceTile(String& h, const LabelPrinterConfig& c) {
   const bool have = labelPrinterConfigured(c);
-  h += F("<div class='dev");
+  // Built for a Brother too, hidden: the script reads its parts either way.
+  h += F("<div id='btdev'");
+  if (labelPrinterIsNetwork(c.model)) h += F(" style='display:none'");
+  h += F("><div class='dev");
   if (!have) h += F(" empty");
   h += F("' id='dt'><div class='ic'>");
   h += FPSTR(ICON_PRINTER);
@@ -264,7 +271,8 @@ static void deviceTile(String& h, const LabelPrinterConfig& c) {
   h += F("</button></div></div><span class='msg' id='pd-s'></span>"
          "<div class='scan' id='sp' style='display:none'><div class='scan-h' id='sph'></div>"
          "<div class='scan-bar' id='spb'></div><div id='dv'></div></div>"
-         "<span class='msg' id='dv-s'></span>");
+         "<span class='msg' id='dv-s'></span></div>");
+  webPrinterNetTile(h, c);
 }
 
 // The model picker, what the model prints with, the limits of the list,
@@ -521,14 +529,16 @@ static void scriptPaint(String& h) {
          "$('pmd').style.display=d.printer.thermal?'':'none';"
          "$('pmr').style.display=d.printer.thermal?'none':'';}"
          "function paint(d){"
+         "if(netPaint(d))return;"
          "bar(d);cards(d);tile(d);"
-         "$('pc').style.display=d.printer.configured?'':'none';"
+         // A Brother places the roll itself: no offset to set.
+         "$('pc').style.display=d.printer.configured&&!NET?'':'none';"
          "document.querySelectorAll('.pr-rec').forEach(function(e){"
          "e.style.display=+e.dataset.v===d.printer.rec?'':'none';});"
          "$('lt').textContent=d.lastTest||'';"
          "$('ltr').style.display=d.lastTest?'':'none';"
          "$('sc').disabled=!d.ble||!d.stack||d.stuck||d.scanning;"
-         "$('tb').disabled=!d.ble||!d.stack||d.stuck||!d.printer.configured;"
+         "$('tb').disabled=NET?!d.printer.ready:(!d.ble||!d.stack||d.stuck||!d.printer.configured);"
          "$('cb').disabled=$('tb').disabled;"
          "pos(d);"
          "rows(d);"
@@ -578,7 +588,8 @@ static void scriptStockHandlers(String& h) {
          "b.addEventListener('click',function(){if(b.classList.contains('on'))return;"
          "if(b.id==='pso'){const f=$('psf'),open=f.style.display==='none';"
          "f.style.display=open?'':'none';if(open)$('psw').focus();return;}"
-         "postFlash('/api/printer/media',b.dataset.v,'ps-s',4000).then(load);});});"
+         "postFlash('/api/printer/media',b.dataset.v,'ps-s',4000).then(function(r){"
+         "if(r&&r.ok&&b.classList.contains('bq'))location.reload();else load();});});});"
          // A size of one's own: what the scale makes of it while it is typed,
          // then saved; the page comes back with its card among the others.
          "let pst=0;"
@@ -642,6 +653,7 @@ static void scriptHandlers(String& h) {
 static void pageScript(String& h) {
   h += F("<script>");
   scriptStrings(h);
+  webPrinterNetScript(h, labelPrinterLoadConfig());
   scriptDevice(h);
   scriptRows(h);
   scriptPosition(h);
@@ -791,9 +803,7 @@ static void routes(WebServer &srv) {
   // and shows the verdict on the device. The page fetches it afterwards.
   srv.on("/api/printer/test", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_PRINTER))) return;
-    if (!labelPrinterConfigured(labelPrinterLoadConfig())) { srv.send(409, "text/plain", T(STR_PRN_ERR_NO_PRINTER)); return; }
-    if (!bleEnabled()) { srv.send(409, "text/plain", T(STR_PRN_ERR_BLE_OFF)); return; }
-    if (bleStackStuck()) { srv.send(409, "text/plain", T(STR_PRN_ERR_STUCK)); return; }
+    if (!webPrinterReadyOrRefuse(srv)) return;
     printer_test_pending = true;
     logSD("Web: test print requested");
     srv.send(200, "text/plain", T(STR_W_P_QUEUED));
@@ -825,9 +835,7 @@ static void routes(WebServer &srv) {
   // Parks the calibration page, the same way as the test print.
   srv.on("/api/printer/calib", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_PRINTER))) return;
-    if (!labelPrinterConfigured(labelPrinterLoadConfig())) { srv.send(409, "text/plain", T(STR_PRN_ERR_NO_PRINTER)); return; }
-    if (!bleEnabled()) { srv.send(409, "text/plain", T(STR_PRN_ERR_BLE_OFF)); return; }
-    if (bleStackStuck()) { srv.send(409, "text/plain", T(STR_PRN_ERR_STUCK)); return; }
+    if (!webPrinterReadyOrRefuse(srv)) return;
     printer_calib_pending = true;
     logSD("Web: calibration page requested");
     srv.send(200, "text/plain", T(STR_W_P_QUEUED));
@@ -845,6 +853,8 @@ static void routes(WebServer &srv) {
     srv.send(ok ? 200 : 500, "application/json",
              !ok ? "{\"ok\":false}" : fairCardEnabled() ? "{\"on\":true}" : "{\"on\":false}");
   });
+
+  webPrinterNetRoutes(srv);
 
   srv.on("/api/printer/forget", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_PRINTER))) return;

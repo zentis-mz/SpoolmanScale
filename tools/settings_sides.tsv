@@ -120,7 +120,9 @@ printer_addr	both	ui/ble_devices_screen.cpp:labelPrinterSaveConfig	web/pages/pag
 printer_ask	device	ui/printer_screen.cpp:labelPrinterSetAskFirst	-	follows with the Printer page
 printer_cl	both	ui/printer_offset_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/calib
 printer_cw	both	ui/printer_offset_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/calib
+printer_diecut	both	ui/printer_screen.cpp:labelPrinterSetDieCut	web/web_printer_net.cpp:/api/printer/roll
 printer_h	both	ui/printer_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/media
+printer_ip	web	-	web/web_printer_net.cpp:/api/printer/host	the Brother's address is typed, the scale has a numeric pad
 printer_model	both	ui/printer_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/model
 printer_name	both	ui/ble_devices_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/device
 printer_w	both	ui/printer_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/media

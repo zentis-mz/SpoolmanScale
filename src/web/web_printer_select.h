@@ -15,6 +15,13 @@ void webPrinterMediaOptions(String& h, const LabelPrinterConfig& c);
 // The models that take a size, space separated, for a data-fit attribute: a
 // page's script hides what the picked model cannot print on.
 void webPrinterFitList(String& h, uint16_t width_mm, uint16_t length_mm);
+// The sizes a Brother offers for the roll kind set, for its cards and
+// options. all: every die-cut label, or every tape width at each offered
+// length. Otherwise, for continuous tape, the short list a person picks
+// from: every width at the length in effect, and the width in effect at
+// every offered length. The own size is not among them: the lists add it
+// as they add it for every printer. Returns how many were written.
+int webPrinterBrotherOffer(const LabelPrinterConfig& c, bool all, LabelMediaSize* out, int cap);
 // The website's wish list for a printer or label size the scale lacks, as a
 // link in the page's language (French readers get the English form). It
 // carries only the firmware version: the model picked is not the one missing.

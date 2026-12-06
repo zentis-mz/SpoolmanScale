@@ -114,9 +114,12 @@ void buildBluetoothScreen() {
       logSD("BTN: Bluetooth -> Devices");
       show_ble_devices_pending = true;
     }, LV_EVENT_CLICKED, NULL);
-
-    // The printer: the one BLE device the scale has a use for so far.
-    const LabelPrinterConfig c = labelPrinterLoadConfig();
+  }
+  // The printer: the one BLE device the scale has a use for so far, or a
+  // Brother on the network, which needs no Bluetooth and so has its row
+  // with the switch off as well.
+  const LabelPrinterConfig c = labelPrinterLoadConfig();
+  if (bleEnabled() || labelPrinterIsNetwork(c.model)) {
     char buf_p[40]; copyT(buf_p, sizeof(buf_p), STR_PRN_TITLE);
     char buf_ps[64];
     if (!labelPrinterConfigured(c)) copyT(buf_ps, sizeof(buf_ps), STR_PRN_NONE);

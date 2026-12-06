@@ -130,7 +130,7 @@ int labelFactCapacityFor(const LabelPrinterConfig& printer, const LabelLayout& l
 }
 
 LabelMediaStatus labelMediaStatusFor(LabelPrinterModel model, uint16_t width_mm, uint16_t length_mm) {
-  const LabelMediaStatus status = labelMediaStatus(labelPrinterMediaRange(model), width_mm, length_mm);
+  const LabelMediaStatus status = labelPrinterMediaStatus(model, width_mm, length_mm);
   if (status != LABEL_MEDIA_UNCHECKED || labelPrinterIsTape(model)) return status;
   LabelPrinterConfig probe{};
   probe.model = model;

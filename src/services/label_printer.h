@@ -19,6 +19,12 @@
 //  Millimetres are what a person reads off the label roll; dots
 //  are what the head wants, at the profile's resolution. The
 //  conversions live here so the renderer and the screens agree.
+//
+//  Or it is a Brother QL on the network (services/brother_ql.h):
+//  the model says which transport, the address is then the
+//  printer's IPv4 address, and its label sizes are the rolls
+//  Brother sells, continuous or die-cut (LabelPrinterConfig::
+//  die_cut), not a free range.
 // ============================================================
 
 // The values are NVS content (printer_model): a new model goes at the end,
@@ -31,14 +37,17 @@ enum LabelPrinterModel : uint8_t {
   LP_MODEL_M110S = 9,         // the M110's bytes, a row as wide as the label
   LP_MODEL_NIIMBOT_D110 = 10, // NIIMBOT D110 and D110 M: 12 mm tape, 96 dots, the label turned
   LP_MODEL_PM241 = 11,        // Phomemo PM241-BT and PM245-BT, 4 x 6 inch shipping label printers, TSPL
-  LP_MODEL_NIIMBOT_B1PRO = 12 // NIIMBOT B1 Pro, 300 dpi, direct thermal, the V4 print task
+  LP_MODEL_NIIMBOT_B1PRO = 12, // NIIMBOT B1 Pro, 300 dpi, direct thermal, the V4 print task
+  LP_MODEL_BROTHER_QL820 = 13,  // Brother QL-810W/820NWB over WLAN, 720 pins
+  LP_MODEL_BROTHER_QL1110 = 14  // Brother QL-1100/1110NWB over WLAN, 1296 pins, rolls up to 62 mm
 };
 
 // Which bytes a model takes. Phomemo's two preambles share one write-only
 // transport; a NIIMBOT talks back and gets a driver of its own.
 enum LabelPrinterProtocol : uint8_t {
   LP_PROTO_PHOMEMO_M220 = 0, LP_PROTO_PHOMEMO_M110 = 1, LP_PROTO_NIIMBOT = 2,
-  LP_PROTO_TSPL = 3           // text commands, see services/tspl_printer.h
+  LP_PROTO_TSPL = 3,          // text commands, see services/tspl_printer.h
+  LP_PROTO_BROTHER_QL = 4     // raster over TCP port 9100, see services/brother_ql.h
 };
 
 struct LabelPrinterProfile {
@@ -64,6 +73,9 @@ struct LabelPrinterProfile {
 struct LabelPrinterConfig {
   LabelPrinterModel model;
   char     name[BLE_NAME_LEN];
+  // The BLE device's address, or for a network printer its IPv4 address as
+  // typed ("" for none). Each is kept apart in NVS, so switching between a
+  // Bluetooth model and a Brother loses neither.
   char     address[BLE_ADDR_LEN];
   uint16_t media_width_mm, media_length_mm;      // across the head, along the feed
   // Where the stock runs under the head, in dots from the middle of the print
@@ -71,6 +83,9 @@ struct LabelPrinterConfig {
   // to the row when used, so LP_OFFSET_RIGHT keeps a roll against the right
   // wall there for every label width.
   int16_t  x_offset;
+  // A Brother's roll: die-cut labels (true) or continuous tape cut where the
+  // label ends (false). Decides which sizes it takes. Unused by the others.
+  bool     die_cut;
 };
 
 // "Against the wall": beyond any head, clamped to the row's edge when used.
@@ -106,14 +121,37 @@ enum LabelPrintResult : uint8_t {
   LP_MODEL_MISMATCH,    // a known printer, but not of the picked class
   LP_MODEL_UNKNOWN,     // an id the table does not have; it is in the log
   LP_SERVER_LABEL,      // the server did not draw the chosen preset; why is in the log
+  // What a printer on the network can come to, see services/brother_ql.h.
+  LP_NET_SENT,          // all bytes with the printer; it does not confirm, so this is success
+  LP_NET_NO_WIFI,       // the scale is not on a network
+  LP_NET_CONNECT,       // no valid address, or nobody answered on port 9100
+  LP_NET_WRITE,         // the line broke mid-job; nothing is resent
+  LP_PRN_WRONG_MEDIA,   // the printer reports another roll than the one set
 };
 
 const LabelPrinterProfile& labelPrinterProfile(LabelPrinterModel model);
+
+// Whether the model is reached over the network (a Brother) rather than BLE.
+bool labelPrinterIsNetwork(LabelPrinterModel model);
+// Whether the result means the label went out: printed, or sent to a printer
+// that does not confirm.
+inline bool labelPrintSucceeded(LabelPrintResult r) { return r == LP_OK || r == LP_NET_SENT; }
 
 // Cached after the first read; every write goes through the save.
 LabelPrinterConfig labelPrinterLoadConfig();
 bool labelPrinterSaveConfig(const LabelPrinterConfig& config);
 bool labelPrinterConfigured(const LabelPrinterConfig& config);
+// Whether a print can start now: LP_OK, LP_NO_PRINTER without a device or
+// address, LP_BLE_OFF for a Bluetooth printer with Bluetooth off, LP_NET_NO_WIFI
+// for a network printer while the scale is not on a network.
+LabelPrintResult labelPrinterReady(const LabelPrinterConfig& config);
+// The network printer's address: "" to forget it, or an IPv4 address as
+// brotherQlHostValid() takes it. False, and nothing written, for anything
+// else or a failed write.
+bool labelPrinterSetHost(const char* host);
+// The network printer's roll kind; the size falls back to the model's
+// default when the new kind does not take it.
+bool labelPrinterSetDieCut(bool die_cut);
 // The models we have on the desk and test every label feature on first; the
 // manual's page of recommended printers names the same ones.
 bool labelPrinterRecommended(LabelPrinterModel model);
@@ -128,8 +166,14 @@ uint16_t labelPrinterDotsForMm(LabelPrinterModel model, uint16_t mm);
 // the label, whichever is wider, rounded up to whole bytes, capped at the head.
 uint16_t labelPrinterRasterWidth(LabelPrinterModel model, uint16_t media_width_mm);
 // The label's dots across the head, never more than the print row: a roll
-// wider than the head prints the head's width of it.
+// wider than the head prints the head's width of it. A Brother's are what
+// Brother lists as printable for the roll.
 uint16_t labelPrinterContentWidth(LabelPrinterModel model, uint16_t media_width_mm);
+// The label's dots along the feed: its length converted, or for a Brother
+// the rows its roll takes (a die-cut label's printable rows; continuous tape
+// less the feed after the print).
+uint16_t labelPrinterLengthDots(LabelPrinterModel model, uint16_t media_width_mm,
+                                uint16_t media_length_mm);
 // The first dot of the label in the print row: the middle plus the offset,
 // clamped so the label stays in the row.
 uint16_t labelPrinterContentX(const LabelPrinterConfig& config);
@@ -159,6 +203,22 @@ bool labelPrinterTakesMedia(LabelPrinterModel model, uint16_t width_mm, uint16_t
 // The stock the model takes and how wide its print row gets, for
 // labelMediaStatus().
 LabelMediaRange labelPrinterMediaRange(LabelPrinterModel model);
+// What the scale makes of this size on this model: labelMediaStatus() over
+// its range, or for a Brother its roll table (OUT_OF_RANGE for a roll it
+// does not take, TOO_LARGE for one whose canvas the memory does not hold).
+LabelMediaStatus labelPrinterMediaStatus(LabelPrinterModel model, uint16_t width_mm,
+                                         uint16_t length_mm);
+// The sizes a Brother offers for the roll kind set, in the order of its
+// table: every die-cut label, or every continuous width at each of
+// `lengths`. Only those it takes. Returns how many were written.
+int labelPrinterBrotherSizes(LabelPrinterModel model, const uint8_t* lengths, int n_lengths,
+                             LabelMediaSize* out, int cap);
+// The most sizes any list of a Brother's holds: every die-cut label, or
+// every continuous width at each offered length.
+#define LABEL_PRINTER_SIZES_MAX 32
+// The lengths a Brother's continuous tape is offered in, in mm.
+extern const uint8_t LABEL_BROTHER_LENGTHS[];
+extern const int LABEL_BROTHER_LENGTH_COUNT;
 
 // The last unchecked size picked, else the one in effect when it is
 // unchecked; 0 x 0 when there is none. Remembered across picks of other sizes.

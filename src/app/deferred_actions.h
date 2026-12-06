@@ -202,6 +202,7 @@ extern bool print_fair_card_pending;
 extern bool show_printer_offset_pending;
 extern bool printer_forget_pending;
 extern bool printer_toggle_ask_pending;   // the "show before printing" row
+extern bool printer_toggle_diecut_pending; // a Brother's roll: continuous or die-cut
 // The print sheet (ui/print_sheet.h): open it, rebuild it after a change on
 // it, close it, print from it, and leave it for the printer screen.
 extern bool show_print_sheet_pending;

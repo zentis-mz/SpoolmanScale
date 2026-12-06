@@ -2258,6 +2258,22 @@ enum StringID {
   STR_W_SETUP_BANNER,        // Web backend during the setup: %d step, %d steps
   STR_W_SEC_THEME_SUB,       // Web settings: the theme row, what the theme covers
   STR_SETUP_DONE_COLOURS,    // Setup summary: Start restarts into %s = the backend's colours
+  STR_PRN_NET_SENT,           // the result of a label sent to a Brother over WLAN
+  STR_PRN_ERR_NO_WIFI,        // a network printer while the scale is not on WLAN
+  STR_PRN_ERR_NET_CONNECT,    // the Brother did not answer on its address
+  STR_PRN_ERR_NET_WRITE,      // the line to the Brother broke mid-job
+  STR_PRN_ERR_WRONG_MEDIA,    // the printer reports another roll than the one set
+  STR_PRN_HOST_NONE,          // a Brother's device row without an IP address
+  STR_PRN_HOST_WLAN,          // before a Brother's IP address on its device row
+  STR_PRN_HOST_HELP,          // the ? of a Brother's device row
+  STR_PRN_ROLL,               // a Brother's roll kind row
+  STR_PRN_ROLL_CONT,          // continuous tape, cut where the label ends
+  STR_PRN_ROLL_DIECUT,        // die-cut labels
+  STR_PRN_LENGTH,             // the length continuous tape is cut at
+  STR_W_P_HOST_TITLE,         // the Brother's address field on the printer page
+  STR_W_P_HOST_HINT,          // under the Brother's address field
+  STR_W_P_HOST_BAD,           // an address that is no IPv4 address
+  STR_W_P_BQ_RANGE,           // what a Brother takes, for a size typed in: tape widths, shortest, longest
   STR_COUNT
 };
 

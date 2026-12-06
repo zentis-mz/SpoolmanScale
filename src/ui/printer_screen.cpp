@@ -11,6 +11,7 @@
 #include "hardware/sd_logger.h"
 #include "lang.h"
 #include "services/ble_service.h"
+#include "services/brother_ql.h"
 #include "services/label_layout.h"
 #include "services/label_printer.h"
 #include "services/label_render.h"
@@ -25,31 +26,45 @@
 
 
 static int s_last_test = -1;
+static int s_last_label = -1;
+// The verdict a Brother's "sent" was kept in, the test's or the label's: a
+// problem the printer reports in the seconds after replaces it, so the
+// browser's last-print line does not say "sent" when the printer said
+// otherwise. Null when the last attempt was not a Brother's "sent".
+static int* s_net_kept = nullptr;
+
+// The start of every print attempt: a Brother's line still held from the
+// label before ends here, so a late reply cannot take this attempt's place.
+static void attemptStart() {
+  brotherQlRelease();
+  s_net_kept = nullptr;
+}
+
+static void keepVerdict(int* kept, LabelPrintResult result) {
+  *kept = labelPrintResultString(result);
+  if (result == LP_NET_SENT) s_net_kept = kept;
+}
 
 // A label that needs no spool, the test label or the calibration page, under
 // the print card; the verdict is kept for the browser's last-print line.
 static void printFixedLabel(bool (*render)(const LabelPrinterConfig&, LabelRaster*),
                             const char* what) {
   printerOffsetFlush();
+  attemptStart();
   const LabelPrinterConfig c = labelPrinterLoadConfig();
-  LabelPrintResult result = LP_NO_PRINTER;
-  if (labelPrinterConfigured(c)) {
-    if (!bleEnabled()) result = LP_BLE_OFF;
-    else {
-      printCardShow();
-      LabelRaster raster{};
-      if (!render(c, &raster)) result = LP_BAD_RASTER;
-      else result = labelPrinterPrint(c, raster, printCardTick);
-      labelRasterFree(&raster);
-    }
+  LabelPrintResult result = labelPrinterReady(c);
+  if (result == LP_OK) {
+    printCardShow();
+    LabelRaster raster{};
+    if (!render(c, &raster)) result = LP_BAD_RASTER;
+    else result = labelPrinterPrint(c, raster, printCardTick);
+    labelRasterFree(&raster);
   }
   logSDf("Printer: %s result=%d", what, (int)result);
-  s_last_test = labelPrintResultString(result);
+  keepVerdict(&s_last_test, result);
   printCardResult(result);
 }
 int printerLastTestResult() { return s_last_test; }
-
-static int s_last_label = -1;
 int printerLastLabelResult() { return s_last_label; }
 
 // Where the back button leads: the print sheet, when that opened the screen.
@@ -80,23 +95,21 @@ static LabelPrintResult spoolRaster(const LabelPrinterConfig& c, SpoolLabelData&
 // scale's template even where a FilaMan preset is chosen.
 static void printSpoolLabel(SpoolLabelData spool, bool own_layout = false,
                             LabelKind kind = LABEL_KIND_SPOOL) {
+  attemptStart();
   const LabelPrinterConfig c = labelPrinterLoadConfig();
   const bool server = !own_layout && kind == LABEL_KIND_SPOOL && labelServerInUse();
-  LabelPrintResult result = LP_NO_PRINTER;
-  if (labelPrinterConfigured(c)) {
-    if (!bleEnabled()) result = LP_BLE_OFF;
-    else {
-      printCardShow();
-      LabelRaster raster{};
-      result = spoolRaster(c, spool, server, kind, &raster);
-      if (result == LP_OK) result = labelPrinterPrint(c, raster, printCardTick);
-      labelRasterFree(&raster);
-    }
+  LabelPrintResult result = labelPrinterReady(c);
+  if (result == LP_OK) {
+    printCardShow();
+    LabelRaster raster{};
+    result = spoolRaster(c, spool, server, kind, &raster);
+    if (result == LP_OK) result = labelPrinterPrint(c, raster, printCardTick);
+    labelRasterFree(&raster);
   }
   logSDf("Printer: spool #%d %s label (%s) result=%d", spool.id,
          kind == LABEL_KIND_FILAMENT ? "filament" : "spool",
          server ? "FilaMan preset" : "own layout", (int)result);
-  s_last_label = labelPrintResultString(result);
+  keepVerdict(&s_last_label, result);
   // Never switched over unasked: the card offers the scale's own layout.
   if (result == LP_SERVER_LABEL) {
     s_own_layout_spool = spool;
@@ -213,10 +226,59 @@ static void addMediaCard(ChoiceCard* cards, int* n, const LabelMediaSize& s, Lab
   (*n)++;
 }
 
+// A Brother's grid. Die-cut: every label of the table it takes. Continuous:
+// one card per tape width, at the length in effect where that width takes
+// it, else at the first offered length it does. The length has a row of
+// its own (showBrotherLengthPicker()).
+static int brotherMediaCards(const LabelPrinterConfig& c, ChoiceCard* cards) {
+  int n = 0;
+  if (c.die_cut) {
+    LabelMediaSize sizes[LABEL_PRINTER_SIZES_MAX];
+    const int got = labelPrinterBrotherSizes(c.model, nullptr, 0, sizes, LABEL_PRINTER_SIZES_MAX);
+    for (int i = 0; i < got; i++) addMediaCard(cards, &n, sizes[i], c.model);
+    return n;
+  }
+  for (int i = 0; i < BROTHER_QL_CONTINUOUS_COUNT; i++) {
+    LabelMediaSize s{ BROTHER_QL_CONTINUOUS[i].width_mm, (uint8_t)c.media_length_mm };
+    for (int k = 0; k < LABEL_BROTHER_LENGTH_COUNT && !labelPrinterTakesMedia(c.model, s.width_mm, s.length_mm); k++)
+      s.length_mm = LABEL_BROTHER_LENGTHS[k];
+    addMediaCard(cards, &n, s, c.model);
+  }
+  return n;
+}
+
+// The lengths a Brother's continuous tape is offered in, at the width in
+// effect, and the own one typed in the browser when it is of that width.
+static void showBrotherLengthPicker() {
+  const LabelPrinterConfig c = labelPrinterLoadConfig();
+  ChoiceCard cards[CHOICE_GRID_MAX] = {};
+  int n = 0;
+  for (int k = 0; k < LABEL_BROTHER_LENGTH_COUNT; k++)
+    addMediaCard(cards, &n, LabelMediaSize{ (uint8_t)c.media_width_mm, LABEL_BROTHER_LENGTHS[k] }, c.model);
+  const LabelMediaSize own = labelPrinterCustomMedia();
+  bool listed = false;
+  for (int i = 0; i < n; i++) listed = listed || s_media_offer[i].length_mm == own.length_mm;
+  if (own.width_mm == c.media_width_mm && !listed) addMediaCard(cards, &n, own, c.model);
+  int current = -1;
+  for (int i = 0; i < n; i++)
+    if (s_media_offer[i].length_mm == c.media_length_mm) current = i;
+  showChoiceGrid(STR_PRN_LENGTH, cards, n, current, n < 3 ? n : 3, mediaPicked);
+}
+
 // The checked sizes the model takes, then the own one and the suggested
 // rolls, each drawn to scale. A size of one's own is typed in the browser.
 static void showMediaPicker() {
   const LabelPrinterConfig c = labelPrinterLoadConfig();
+  if (labelPrinterIsNetwork(c.model)) {
+    ChoiceCard cards[CHOICE_GRID_MAX] = {};
+    const int n = brotherMediaCards(c, cards);
+    int current = -1;
+    for (int i = 0; i < n; i++)
+      if (s_media_offer[i].width_mm == c.media_width_mm &&
+          (!c.die_cut || s_media_offer[i].length_mm == c.media_length_mm)) current = i;
+    showChoiceGrid(STR_PRN_MEDIA, cards, n, current, n < 3 ? n : 3, mediaPicked);
+    return;
+  }
   ChoiceCard cards[CHOICE_GRID_MAX] = {};
   int n = 0;
   for (int i = 0; i < LABEL_MEDIA_SIZE_COUNT; i++) addMediaCard(cards, &n, LABEL_MEDIA_SIZES[i], c.model);
@@ -230,6 +292,50 @@ static void showMediaPicker() {
       current = i;
   // Two or three cards share the width rather than leaving a gap.
   showChoiceGrid(STR_PRN_MEDIA, cards, n, current, n < 3 ? n : 3, mediaPicked);
+}
+
+// A Brother's roll kind, continuous or die-cut, and for continuous tape the
+// length the label is cut at.
+static void addBrotherRollRows(lv_obj_t* list, const LabelPrinterConfig& c) {
+  { char buf_t[40]; copyT(buf_t, sizeof(buf_t), STR_PRN_ROLL);
+    char buf_s[48]; copyT(buf_s, sizeof(buf_s), c.die_cut ? STR_PRN_ROLL_DIECUT : STR_PRN_ROLL_CONT);
+    lv_obj_t *btn = makeListBtn(list, LV_SYMBOL_LOOP, buf_t, buf_s);
+    lv_obj_add_event_cb(btn, [](lv_event_t *e){
+      logSD("BTN: Printer -> Brother roll kind");
+      printer_toggle_diecut_pending = true;
+    }, LV_EVENT_CLICKED, NULL); }
+  if (c.die_cut) return;
+  char buf_t[40]; copyT(buf_t, sizeof(buf_t), STR_PRN_LENGTH);
+  char buf_s[24]; snprintf(buf_s, sizeof(buf_s), "%u mm", (unsigned)c.media_length_mm);
+  lv_obj_t *btn = makeListBtn(list, LV_SYMBOL_RIGHT, buf_t, buf_s);
+  lv_obj_add_event_cb(btn, [](lv_event_t *e){
+    logSD("BTN: Printer -> Brother length grid");
+    showBrotherLengthPicker();
+  }, LV_EVENT_CLICKED, NULL);
+}
+
+// What a Brother said in the seconds its line is held after a label: a
+// problem goes on a popup and replaces the "sent" kept for the browser.
+static int problemText(BrotherQlProblem p) {
+  switch (p) {
+    case BQP_COVER:       return STR_PRN_ERR_COVER;
+    case BQP_NO_MEDIA:    return STR_PRN_ERR_NO_PAPER;
+    case BQP_WRONG_MEDIA: return STR_PRN_ERR_WRONG_MEDIA;
+    case BQP_BUSY:        return STR_PRN_ERR_BUSY;
+    default:              return STR_PRN_ERR_PRINTER;
+  }
+}
+
+static void brotherReplyTick() {
+  brotherQlTick();
+  BrotherQlReply reply;
+  if (!brotherQlTakeReply(&reply) || reply.kind != BQR_PROBLEM) return;
+  const int text = problemText(reply.problem);
+  if (s_net_kept) *s_net_kept = text;
+  logSDf("Printer: Brother reports problem %d (roll %u mm type 0x%02X length %u)",
+         (int)reply.problem, (unsigned)reply.status.media_width_mm,
+         (unsigned)reply.status.media_type, (unsigned)reply.status.media_length_mm);
+  showInfoPopup(STR_PRN_TITLE, text, INFO_WARN);
 }
 
 void buildPrinterScreen() {
@@ -255,8 +361,22 @@ void buildPrinterScreen() {
   const bool have = labelPrinterConfigured(c);
   lv_obj_t *list = buildOptionList(scr_printer);
 
+  const bool net = labelPrinterIsNetwork(c.model);
+  // A Brother's device is its IP address, typed in the browser (Printer
+  // page): the row says it, its "?" says where.
+  if (net) { char buf_t[40]; copyT(buf_t, sizeof(buf_t), STR_PRN_DEVICE);
+    char buf_s[64];
+    if (!have) copyT(buf_s, sizeof(buf_s), STR_PRN_HOST_NONE);
+    else snprintf(buf_s, sizeof(buf_s), "%s  %s", T(STR_PRN_HOST_WLAN), c.address);
+    lv_obj_t *help = nullptr;
+    lv_obj_t *btn = makeListBtn(list, LV_SYMBOL_WIFI, buf_t, buf_s, have, &help);
+    if (help) lv_obj_add_event_cb(help, infoPopupEventCb, LV_EVENT_CLICKED,
+                                  INFO_POPUP_ARG(STR_PRN_DEVICE, STR_PRN_HOST_HELP));
+    lv_obj_add_event_cb(btn, infoPopupEventCb, LV_EVENT_CLICKED,
+                        INFO_POPUP_ARG(STR_PRN_DEVICE, STR_PRN_HOST_HELP)); }
+
   // The device: what was picked on the device card, and the way there.
-  { char buf_t[40]; copyT(buf_t, sizeof(buf_t), STR_PRN_DEVICE);
+  if (!net) { char buf_t[40]; copyT(buf_t, sizeof(buf_t), STR_PRN_DEVICE);
     char buf_s[64];
     if (!have) copyT(buf_s, sizeof(buf_s), STR_PRN_DEVICE_NONE);
     else snprintf(buf_s, sizeof(buf_s), "%s  %s", c.name[0] ? c.name : T(STR_BT_UNNAMED), c.address);
@@ -292,6 +412,8 @@ void buildPrinterScreen() {
       showMediaPicker();
     }, LV_EVENT_CLICKED, NULL); }
 
+  if (net) addBrotherRollRows(list, c);
+
   // Whether "Print label" shows the print sheet first or prints at once.
   { char buf_t[40]; copyT(buf_t, sizeof(buf_t), STR_PS_ASK);
     char buf_sub[48]; copyT(buf_sub, sizeof(buf_sub), STR_PS_ASK_SUB);
@@ -323,7 +445,7 @@ void buildPrinterScreen() {
   // middle, which one. Only with a printer: the offset is kept per device
   // (its address is the key), and without one a value set here was reported
   // saved and was 0 again after a restart.
-  if (have) { char buf_t[40]; copyT(buf_t, sizeof(buf_t), STR_W_P_CAL_TITLE);
+  if (have && !net) { char buf_t[40]; copyT(buf_t, sizeof(buf_t), STR_W_P_CAL_TITLE);
     int16_t lo, hi;
     labelPrinterOffsetRange(c, &lo, &hi);
     const int off = labelPrinterOffset(c);
@@ -369,6 +491,7 @@ static void rebuild() {
 
 void handlePrinterDeferredActions() {
   handleChoiceGridDeferredActions();
+  brotherReplyTick();
   printCardLoop();
   printSheetTick();
   printerOffsetTick();
@@ -382,6 +505,12 @@ void handlePrinterDeferredActions() {
   if (printer_toggle_ask_pending) {
     printer_toggle_ask_pending = false;
     if (!labelPrinterSetAskFirst(!labelPrinterAskFirst()))
+      showInfoPopup(STR_PRN_TITLE, STR_ERR_SAVE, INFO_WARN);
+    rebuild();
+  }
+  if (printer_toggle_diecut_pending) {
+    printer_toggle_diecut_pending = false;
+    if (!labelPrinterSetDieCut(!labelPrinterLoadConfig().die_cut))
       showInfoPopup(STR_PRN_TITLE, STR_ERR_SAVE, INFO_WARN);
     rebuild();
   }

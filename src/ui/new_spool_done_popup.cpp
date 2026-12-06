@@ -49,7 +49,7 @@ static lv_obj_t* cardButton(lv_obj_t* box, int x, int w, const char* text, bool 
 // As the More info header decides it: a Bluetooth printer that is set up,
 // or without one FilaMan, which prints on the PC.
 static bool btPrinterReady() {
-  return bleEnabled() && labelPrinterConfigured(labelPrinterLoadConfig());
+  return labelPrinterReady(labelPrinterLoadConfig()) == LP_OK;
 }
 
 static void onLabel(lv_event_t*) {

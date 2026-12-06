@@ -8,6 +8,8 @@
 #include "hardware/sound.h"
 #include "lang.h"
 #include "services/ble_service.h"
+#include "services/brother_ql.h"
+#include "services/label_printer.h"
 #include "services/text_util.h"
 #include "ui/theme.h"
 #include "ui_common.h"
@@ -132,7 +134,10 @@ void printCardTick() {
   s_angle = (uint16_t)((s_angle + PC_ARC_STEP_DEG) % 360);
   lv_arc_set_angles(s_arc, s_angle, (s_angle + PC_ARC_DEG) % 360);
 
-  const BleSessionPhase phase = bleSessionPhase();
+  // A Brother's run has its own driver; outside a run it is idle, and the
+  // Bluetooth session's phase stands.
+  const bool net = brotherQlPhase() != BLE_PHASE_IDLE;
+  const BleSessionPhase phase = net ? brotherQlPhase() : bleSessionPhase();
   if ((int)phase != s_shown_phase) {
     s_shown_phase = (int)phase;
     lv_label_set_text(s_title, T(phaseText(phase)));
@@ -141,7 +146,8 @@ void printCardTick() {
   }
   if (phase == BLE_PHASE_SEND) {
     size_t sent = 0, total = 0;
-    bleSessionBytes(&sent, &total);
+    if (net) brotherQlBytes(&sent, &total);
+    else bleSessionBytes(&sent, &total);
     const int pct = total ? (int)(sent * 100 / total) : 0;
     if (pct != s_shown_pct) {
       s_shown_pct = pct;
@@ -177,7 +183,8 @@ void printCardResult(LabelPrintResult result, const char* detail, bool offer_own
   if (!s_scr) printCardShow();
   if (s_arc) { lv_obj_del(s_arc); s_arc = nullptr; }
 
-  const bool ok = (result == LP_OK);
+  // A Brother's "sent" is its success: it does not say "printed" on this line.
+  const bool ok = labelPrintSucceeded(result);
   const bool unconfirmed = (result == LP_SENT_UNCONFIRMED);
   // Unconfirmed counts as printed: the label went out, only the printer's
   // answer did not come back.

@@ -3618,9 +3618,9 @@ const char* const STRINGS[][3] = {
   { "Bambu-UUID oder Chip-UID", "Bambu UUID or chip UID",
     "UUID Bambu ou UID de puce" },  // STR_TAG_COMP_NFCID_SUB
   // Printer page: only BLE printers, and the way to what a printer needs
-  { "Die Waage spricht nur Bluetooth Low Energy. Drucker mit klassischem Bluetooth, etwa Brother P-touch, kann sie nicht erreichen.",
-    "The scale speaks Bluetooth Low Energy only. Printers on Classic Bluetooth, such as Brother P-touch, are out of its reach.",
-    "La balance ne parle que le Bluetooth Low Energy. Les imprimantes en Bluetooth classique, comme les Brother P-touch, lui restent inaccessibles." },  // STR_W_P_BLE_ONLY
+  { "Per Bluetooth spricht die Waage nur Bluetooth Low Energy: Drucker mit klassischem Bluetooth, etwa Brother P-touch, erreicht sie nicht. Brother QL-820NWB und QL-1110NWB druckt sie über WLAN.",
+    "Over Bluetooth the scale speaks Bluetooth Low Energy only: printers on Classic Bluetooth, such as Brother P-touch, are out of its reach. Brother QL-820NWB and QL-1110NWB print over WLAN.",
+    "En Bluetooth, la balance ne parle que le Bluetooth Low Energy : les imprimantes en Bluetooth classique, comme les Brother P-touch, lui restent inaccessibles. Les Brother QL-820NWB et QL-1110NWB impriment en WLAN." },  // STR_W_P_BLE_ONLY
   { "Was ein Drucker können muss", "What a printer needs",
     "Ce qu'une imprimante doit savoir faire" },  // STR_W_P_NEEDS_LINK
   { "Neustart nötig", "Restart needed",
@@ -4940,6 +4940,39 @@ const char* const STRINGS[][3] = {
   { "Die Waage startet neu in den Farben von %s.",
     "The scale restarts in the colours of %s.",
     "La balance redémarre aux couleurs de %s." },  // STR_SETUP_DONE_COLOURS
+  // Brother QL over WLAN: results, the device row, the roll and the browser
+  { "An den Drucker gesendet.", "Sent to the printer.",
+    "Envoyée à l'imprimante." },  // STR_PRN_NET_SENT
+  { "Die Waage ist nicht im WLAN.", "The scale is not on WLAN.",
+    "La balance est hors WLAN." },  // STR_PRN_ERR_NO_WIFI
+  { "Der Drucker antwortet nicht. IP-Adresse und WLAN prüfen.", "The printer does not answer. Check its IP address and WLAN.",
+    "L'imprimante ne répond pas. Vérifiez IP et WLAN." },  // STR_PRN_ERR_NET_CONNECT
+  { "Verbindung zum Drucker abgebrochen.", "The connection to the printer broke.",
+    "Connexion à l'imprimante coupée." },  // STR_PRN_ERR_NET_WRITE
+  { "Die Rolle im Drucker passt nicht zur eingestellten Größe.", "The roll in the printer does not match the size set.",
+    "Le rouleau ne correspond pas au format réglé." },  // STR_PRN_ERR_WRONG_MEDIA
+  { "Keine IP-Adresse - im Browser eintragen", "No IP address - set it in the browser",
+    "Pas d'IP - à saisir dans le navigateur" },  // STR_PRN_HOST_NONE
+  { "WLAN", "WLAN",
+    "WLAN" },  // STR_PRN_HOST_WLAN
+  { "Ein Brother QL druckt über WLAN, Bluetooth braucht er nicht. Seine IP-Adresse trägst du im Browser auf der Seite Drucker ein. Vergib sie im Router fest, damit sie gleich bleibt.", "A Brother QL prints over WLAN and needs no Bluetooth. Enter its IP address in the browser on the Printer page. Reserve it in your router so it stays the same.",
+    "Une Brother QL imprime en WLAN, sans Bluetooth. Saisissez son adresse IP dans le navigateur, page Imprimante. Réservez-la dans le routeur pour qu'elle ne change pas." },  // STR_PRN_HOST_HELP
+  { "Rollenart", "Roll type",
+    "Rouleau" },  // STR_PRN_ROLL
+  { "Endlosband", "Continuous tape",
+    "Ruban continu" },  // STR_PRN_ROLL_CONT
+  { "Gestanzte Etiketten", "Die-cut labels",
+    "Prédécoupées" },  // STR_PRN_ROLL_DIECUT
+  { "Etikettenlänge", "Label length",
+    "Longueur" },  // STR_PRN_LENGTH
+  { "IP-Adresse des Druckers", "Printer IP address",
+    "Adresse IP de l'imprimante" },  // STR_W_P_HOST_TITLE
+  { "Die IPv4-Adresse des Brother im WLAN, etwa 192.168.1.50. Am besten im Router fest vergeben. Bluetooth braucht er nicht.", "The Brother's IPv4 address on your WLAN, such as 192.168.1.50. Best reserved in your router. It needs no Bluetooth.",
+    "L'adresse IPv4 de la Brother dans votre WLAN, par exemple 192.168.1.50. À réserver dans le routeur. Pas besoin de Bluetooth." },  // STR_W_P_HOST_HINT
+  { "Keine gültige IPv4-Adresse.", "Not a valid IPv4 address.",
+    "Adresse IPv4 non valide." },  // STR_W_P_HOST_BAD
+  { "Endlosband %s mm breit, %u bis %u mm lang. Gestanzte Etiketten nur in Brothers Größen.", "Continuous tape %s mm wide, %u to %u mm long. Die-cut labels in Brother's sizes only.",
+    "Ruban continu de %s mm de large, %u à %u mm de long. Étiquettes prédécoupées aux formats Brother." },  // STR_W_P_BQ_RANGE
 };
 
 StringID tagWriteResultString(uint8_t code) {
