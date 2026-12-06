@@ -28,9 +28,10 @@
 //  bytes, one brotherQlRow() for every line of the label, and
 //  BROTHER_QL_PRINT. No compression: 4D 00 says so outright.
 //
-//  Ported from the Brother fork of SpoolmanScale (QL-810W/820NWB
-//  hardware proven there with DK-11209) and extended to every
-//  roll the QL-1100/1110NWB takes.
+//  Ported from the Eifel-Joe fork of SpoolmanScale
+//  (github.com/Eifel-Joe/SpoolmanScale), where the QL-810W/820NWB
+//  printed DK-11209, and extended to the QL-1100/1110NWB's rolls
+//  up to 62 mm.
 // ============================================================
 
 // The Brother families this transport speaks to.

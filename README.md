@@ -266,6 +266,8 @@ The license covers the firmware and everything else in this repository. The encl
 
 **[@akira69](https://github.com/akira69)** built label printer support in his fork, which was the groundwork and proof of concept for label printing.
 
+**[@Eifel-Joe](https://github.com/Eifel-Joe)** wrote the Brother QL integration over WLAN in the [Eifel-Joe fork](https://github.com/Eifel-Joe/SpoolmanScale); SpoolmanScale's Brother QL support is ported from there.
+
 The codebase was refactored with major help from **[@DanielNagy](https://github.com/DanielNagy)**, which made the multi-backend architecture possible in the first place.
 
 **Tobi**, who builds [Spooly](https://spooly.eu/en/community/spoolmanscale), welcomed the scale with open arms and added a key type of its own for it.

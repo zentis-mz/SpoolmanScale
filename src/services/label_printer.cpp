@@ -144,8 +144,9 @@ static const LabelPrinterProfile PROFILE_NIIMBOT_D110 = {
 // (the range below only bounds it). The raster is as wide as the label
 // (base width 0) and the driver puts it where the roll runs on the head, so
 // there is no offset to set. The QL-810W/820NWB, 720 pins and up to 62 mm,
-// printed DK-11209 in the Brother fork of this firmware; the QL-1100/1110NWB,
-// 1296 pins, follows Brother's QL-1100 raster reference. A QL-1110NWB printed
+// printed DK-11209 in the Eifel-Joe fork of this firmware, where this
+// integration comes from; the QL-1100/1110NWB, 1296 pins, follows Brother's
+// QL-1100 raster reference. A QL-1110NWB printed
 // 62 mm continuous tape, 30 mm long, from this firmware (06.12.2026), which
 // puts the raster where the head's print area is; the QL-1100 is the same
 // head but has not been tried, so only it is marked untried. Its rolls stop
