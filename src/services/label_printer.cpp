@@ -145,17 +145,20 @@ static const LabelPrinterProfile PROFILE_NIIMBOT_D110 = {
 // (base width 0) and the driver puts it where the roll runs on the head, so
 // there is no offset to set. The QL-810W/820NWB, 720 pins and up to 62 mm,
 // printed DK-11209 in the Brother fork of this firmware; the QL-1100/1110NWB,
-// 1296 pins, follows Brother's QL-1100 raster reference and has not printed
-// from this firmware yet. Its rolls stop at 62 mm here: a 102 mm roll needs
-// 1164 dots, past the 1024 a raster may be (LABEL_RASTER_MAX_W).
+// 1296 pins, follows Brother's QL-1100 raster reference. A QL-1110NWB printed
+// 62 mm continuous tape, 30 mm long, from this firmware (06.12.2026), which
+// puts the raster where the head's print area is; the QL-1100 is the same
+// head but has not been tried, so only it is marked untried. Its rolls stop
+// at 62 mm here: a 102 mm roll needs 1164 dots, past the 1024 a raster may be
+// (LABEL_RASTER_MAX_W).
 static const LabelPrinterProfile PROFILE_BROTHER_QL820 = {
   LP_MODEL_BROTHER_QL820, "Brother", "QL-820NWB, QL-810W", 62, 29, 12, 62,
   BROTHER_QL_CONT_MIN_MM, BROTHER_QL_CONT_MAX_MM, 0, 720, false, true, 300, LP_PROTO_BROTHER_QL
 };
 static const LabelPrinterProfile PROFILE_BROTHER_QL1110 = {
   LP_MODEL_BROTHER_QL1110, "Brother", "QL-1110NWB, QL-1100", 62, 29, 12, 62,
-  BROTHER_QL_CONT_MIN_MM, BROTHER_QL_CONT_MAX_MM, 0, 696, true, true, 300, LP_PROTO_BROTHER_QL,
-  "QL-1110NWB, QL-1100"
+  BROTHER_QL_CONT_MIN_MM, BROTHER_QL_CONT_MAX_MM, 0, 696, false, true, 300, LP_PROTO_BROTHER_QL,
+  "QL-1100"
 };
 
 const LabelPrinterModel LABEL_PRINTER_MODELS[] = {
